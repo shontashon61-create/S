@@ -248,4 +248,31 @@ struct Search {
         return answer;
     }
 };
+// A training option: sometimes choose by immediate gains and development
+// without checking the reply. A session seed keeps the same board stable.
+inline Move practice(const Board& b,int elo,bool imperfect,uint32_t seed){
+    int level=Search::level(elo);
+    auto hash=[&](uint32_t x){seed=(seed^x)*16777619u;};
+    for(auto p:b.v)hash(uint32_t(p+6));
+    hash(b.us+1);hash(b.ep+1);hash(b.rights);hash(level);
+    auto next=[&](){
+        seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;
+        return seed;
+    };
+    if(!imperfect||int(next()%100)>=64-5*level)return Search().best(b,elo);
+    auto options=b.moves();
+    Move pick;
+    int high=-32001;
+    for(auto m:options){
+        Board q=b.play(m);
+        if(q.check(q.us)&&q.moves().empty())return m;
+        // A shallow learner can miss a recapture or overlook a threat.
+        int score=-evaluate(q);
+        int uncertainty=210-15*level;
+        score+=int(next()%uint32_t(2*uncertainty+1))-uncertainty;
+        if(score>high){pick=m;high=score;}
+    }
+    return pick;
+}
+
 }

@@ -25,6 +25,8 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     UISlider *level;
     UILabel *levelLabel;
     int elo;
+    UISwitch *imperfect;
+    uint32_t practiceSeed;
     UIButton *toggle;
     UILabel *notice;
     NSString *titleLine,*detail;
@@ -75,6 +77,14 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     [self changeLevel:level];
     [stack addArrangedSubview:level];
     [stack setCustomSpacing:3 afterView:levelLabel];
+    practiceSeed=arc4random();
+    imperfect=[UISwitch new];imperfect.onTintColor=[UIColor colorWithRed:.16 green:.61 blue:.36 alpha:1];
+    [NSUserDefaults.standardUserDefaults registerDefaults:@{@"imperfectMoves":@YES}];
+    imperfect.on=[NSUserDefaults.standardUserDefaults boolForKey:@"imperfectMoves"];
+    [imperfect addTarget:self action:@selector(changeMode:) forControlEvents:UIControlEventValueChanged];
+    UIStackView *mode=[[UIStackView alloc]initWithArrangedSubviews:@[label(@"Неидеальные ходы",16,UIFontWeightMedium,UIColor.whiteColor),imperfect]];
+    mode.alignment=UIStackViewAlignmentCenter;mode.spacing=10;
+    [stack addArrangedSubview:mode];
     UIStackView *row=[UIStackView new];row.spacing=14;row.alignment=UIStackViewAlignmentCenter;
     RPSystemBroadcastPickerView *picker=[[RPSystemBroadcastPickerView alloc]initWithFrame:CGRectMake(0,0,50,50)];
     picker.backgroundColor=mint();picker.layer.cornerRadius=25;
@@ -119,6 +129,10 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     }else notice.text=@"На этом устройстве режим «Картинка в картинке» недоступен.";
     tick=[NSTimer scheduledTimerWithTimeInterval:.12 target:self selector:@selector(update:) userInfo:nil repeats:YES];
 }
+- (void)changeMode:(UISwitch *)sender{
+    [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:@"imperfectMoves"];
+    valid=false;generation++;
+}
 - (void)changeLevel:(UISlider *)slider{
     int next=coach::Search::level((int)lroundf(slider.value/100.f)*100)*100;
     slider.value=next;
@@ -129,7 +143,7 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     valid=false;generation++;
 }
 - (void)reset{
-    tracker=coach::Tracker{};valid=false;seen=false;received=0;generation++;
+    practiceSeed=arc4random();tracker=coach::Tracker{};valid=false;seen=false;received=0;generation++;
     titleLine=@"Жду доску";detail=@"НОВАЯ ПАРТИЯ";
 }
 - (void)show{
@@ -170,9 +184,11 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
                 else{
                     NSUInteger token=++generation;
                     int selectedLevel=elo;
+                    bool usePractice=imperfect.on;
+                    uint32_t seed=practiceSeed;
                     titleLine=@"Считаю…";detail=@"ТВОЙ ХОД";
                     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-                        auto m=coach::Search().best(board,selectedLevel);
+                        auto m=coach::practice(board,selectedLevel,usePractice,seed);
                         auto u=m.text();
                         dispatch_async(dispatch_get_main_queue(),^{
                             if(token!=self->generation||u.size()<4)return;

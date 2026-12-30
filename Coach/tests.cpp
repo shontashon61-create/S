@@ -36,5 +36,14 @@ int main(){
         assert(search.best(b,elo).text()=="d8h4");
         assert(search.best(make(b,"d8h4"),elo).a==-1);
     }
+    int alternatives=0;
+    for(int i=1;i<=30;i++){
+        auto a=practice(Board(),100,true,i);
+        assert(a.text()==practice(Board(),100,true,i).text());
+        make(Board(),a.text());
+        alternatives+=a.text()!=practice(Board(),100,false,i).text();
+        assert(practice(b,700,true,i).text()=="d8h4");
+    }
+    assert(alternatives>0);
     std::cout<<"Chess tests OK. Opening: "<<Search().best(Board()).text()<<"\n";
 }
