@@ -35,7 +35,9 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     coach::Tracker tracker;
     coach::Cells candidate,last;
     double received,since;
-    bool paused,valid,seen;
+    bool paused,valid,seen,locked;
+    UIButton *pauseButton,*removeButton;
+    UILabel *sessionNote;
     NSUInteger generation;
 }
 - (void)viewDidLoad{
@@ -57,26 +59,39 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
         [stack.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
         [stack.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-44]
     ]];
-    [stack addArrangedSubview:label(@"ХОД    /    ТРЕНИРОВКА С БОТОМ",12,UIFontWeightBold,mint())];
-    [stack addArrangedSubview:label(@"Подсказка",32,UIFontWeightBold,UIColor.whiteColor)];
+    UILabel *brand=label(@"♞  Ход",34,UIFontWeightBold,UIColor.whiteColor);
+    UILabel *badge=label(@"С БОТОМ",12,UIFontWeightBold,mint());
+    badge.textAlignment=NSTextAlignmentRight;
+    UIStackView *header=[[UIStackView alloc]initWithArrangedSubviews:@[brand,badge]];
+    header.alignment=UIStackViewAlignmentCenter;
+    [stack addArrangedSubview:header];
     Panel *preview=[Panel new];preview.clipsToBounds=YES;preview.layer.cornerRadius=19;
     [preview.heightAnchor constraintEqualToAnchor:preview.widthAnchor multiplier:0.42].active=YES;
     [stack addArrangedSubview:preview];
     surface=(AVSampleBufferDisplayLayer *)preview.layer;
     surface.videoGravity=AVLayerVideoGravityResizeAspect;
+    UIStackView *settings=[UIStackView new];
+    settings.axis=UILayoutConstraintAxisVertical;
+    settings.spacing=14;
+    settings.layoutMarginsRelativeArrangement=YES;
+    settings.layoutMargins=UIEdgeInsetsMake(17,17,17,17);
+    settings.backgroundColor=[UIColor colorWithRed:.10 green:.145 blue:.166 alpha:1];
+    settings.layer.cornerRadius=21;
+    settings.layer.cornerCurve=kCACornerCurveContinuous;
+    [settings addArrangedSubview:label(@"Настройки партии",18,UIFontWeightBold,UIColor.whiteColor)];
     side=[[UISegmentedControl alloc]initWithItems:@[@"Играю белыми",@"Играю чёрными"]];
     side.selectedSegmentIndex=0;
     [side addTarget:self action:@selector(reset) forControlEvents:UIControlEventValueChanged];
-    [stack addArrangedSubview:side];
+    [settings addArrangedSubview:side];
     levelLabel=label(@"",16,UIFontWeightSemibold,mint());
-    [stack addArrangedSubview:levelLabel];
+    [settings addArrangedSubview:levelLabel];
     level=[UISlider new];level.minimumValue=100;level.maximumValue=1000;level.minimumTrackTintColor=mint();
     NSInteger saved=[NSUserDefaults.standardUserDefaults integerForKey:@"trainingLevel"];
     level.value=saved>=100&&saved<=1000?saved:700;
     [level addTarget:self action:@selector(changeLevel:) forControlEvents:UIControlEventValueChanged];
     [self changeLevel:level];
-    [stack addArrangedSubview:level];
-    [stack setCustomSpacing:3 afterView:levelLabel];
+    [settings addArrangedSubview:level];
+    [settings setCustomSpacing:3 afterView:levelLabel];
     practiceSeed=arc4random();
     imperfect=[UISwitch new];imperfect.onTintColor=[UIColor colorWithRed:.16 green:.61 blue:.36 alpha:1];
     [NSUserDefaults.standardUserDefaults registerDefaults:@{@"imperfectMoves":@YES}];
@@ -84,7 +99,8 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     [imperfect addTarget:self action:@selector(changeMode:) forControlEvents:UIControlEventValueChanged];
     UIStackView *mode=[[UIStackView alloc]initWithArrangedSubviews:@[label(@"Неидеальные ходы",16,UIFontWeightMedium,UIColor.whiteColor),imperfect]];
     mode.alignment=UIStackViewAlignmentCenter;mode.spacing=10;
-    [stack addArrangedSubview:mode];
+    [settings addArrangedSubview:mode];
+    [stack addArrangedSubview:settings];
     UIStackView *row=[UIStackView new];row.spacing=14;row.alignment=UIStackViewAlignmentCenter;
     RPSystemBroadcastPickerView *picker=[[RPSystemBroadcastPickerView alloc]initWithFrame:CGRectMake(0,0,50,50)];
     picker.backgroundColor=mint();picker.layer.cornerRadius=25;
@@ -96,16 +112,40 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     }
     [picker.widthAnchor constraintEqualToConstant:50].active=YES;
     [picker.heightAnchor constraintEqualToConstant:50].active=YES;
-    [row addArrangedSubview:picker];[row addArrangedSubview:label(@"1. Нажми на кружок и запусти трансляцию «Ход».",16,UIFontWeightMedium,UIColor.whiteColor)];
+    [row addArrangedSubview:picker];[row addArrangedSubview:label(@"Запусти трансляцию «Ход»",16,UIFontWeightMedium,UIColor.whiteColor)];
     [stack addArrangedSubview:row];
     toggle=[UIButton buttonWithType:UIButtonTypeSystem];
     toggle.backgroundColor=mint();toggle.layer.cornerRadius=15;
     [toggle setTitleColor:ink() forState:UIControlStateNormal];toggle.titleLabel.font=[UIFont boldSystemFontOfSize:17];
-    [toggle setTitle:@"2. Открыть поверх доски" forState:UIControlStateNormal];
-    [toggle.heightAnchor constraintEqualToConstant:52].active=YES;
+    [toggle setTitle:@"Открыть поверх доски" forState:UIControlStateNormal];
+    NSLayoutConstraint *height=[toggle.heightAnchor constraintEqualToConstant:52];height.priority=999;height.active=YES;
     [toggle addTarget:self action:@selector(show) forControlEvents:UIControlEventTouchUpInside];
+    [toggle setImage:[UIImage systemImageNamed:@"pip.enter"] forState:UIControlStateNormal];
+    toggle.tintColor=ink();
+    toggle.titleEdgeInsets=UIEdgeInsetsMake(0,10,0,0);
     [stack addArrangedSubview:toggle];
-    [stack addArrangedSubview:label(@"3. Открой новую партию с ботом на Chess.com. Оставь доску целиком на экране, окно сдвинь за её границы.",16,UIFontWeightMedium,UIColor.whiteColor)];
+    UIStackView *controls=[UIStackView new];controls.spacing=10;
+    controls.distribution=UIStackViewDistributionFillEqually;
+    pauseButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    removeButton=[UIButton buttonWithType:UIButtonTypeSystem];
+    for(UIButton *button in @[pauseButton,removeButton]){
+        button.backgroundColor=[UIColor colorWithWhite:1 alpha:.08];
+        button.layer.cornerRadius=15;
+        button.tintColor=UIColor.whiteColor;
+        button.titleLabel.font=[UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+        [controls addArrangedSubview:button];
+    }
+    [controls.heightAnchor constraintEqualToConstant:48].active=YES;
+    [pauseButton setTitle:@"  Пауза" forState:UIControlStateNormal];
+    [pauseButton setImage:[UIImage systemImageNamed:@"pause.fill"] forState:UIControlStateNormal];
+    [pauseButton addTarget:self action:@selector(pauseSession) forControlEvents:UIControlEventTouchUpInside];
+    [removeButton setTitle:@"  Убрать" forState:UIControlStateNormal];
+    [removeButton setImage:[UIImage systemImageNamed:@"xmark.circle"] forState:UIControlStateNormal];
+    [removeButton addTarget:self action:@selector(removeSession) forControlEvents:UIControlEventTouchUpInside];
+    [stack addArrangedSubview:controls];
+    sessionNote=label(@"",14,UIFontWeightMedium,mint());sessionNote.hidden=YES;
+    [stack addArrangedSubview:sessionNote];
+    [stack addArrangedSubview:label(@"Открой новую партию с ботом на Chess.com. Оставь доску целиком на экране, окно сдвинь за её границы.",16,UIFontWeightMedium,UIColor.whiteColor)];
     notice=label(@"",14,UIFontWeightMedium,mint());[stack addArrangedSubview:notice];
     [stack addArrangedSubview:label(@"Только для игры с ботом. В партии с человеком подсказки запрещены. Используй зелёную доску и фигуры Neo. Захват видит весь экран. Кадры обрабатываются на iPhone и не сохраняются. Останови трансляцию через красный индикатор iOS.",14,UIFontWeightRegular,UIColor.lightGrayColor)];
     UIButton *reset=[UIButton buttonWithType:UIButtonTypeSystem];
@@ -129,6 +169,29 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
     }else notice.text=@"На этом устройстве режим «Картинка в картинке» недоступен.";
     tick=[NSTimer scheduledTimerWithTimeInterval:.12 target:self selector:@selector(update:) userInfo:nil repeats:YES];
 }
+- (void)pauseSession{
+    if(locked)return;
+    paused=!paused;generation++;valid=false;seen=false;
+    [pauseButton setTitle:paused?@"  Продолжить":@"  Пауза" forState:UIControlStateNormal];
+    [pauseButton setImage:[UIImage systemImageNamed:paused?@"play.fill":@"pause.fill"] forState:UIControlStateNormal];
+    sessionNote.hidden=!paused;
+    sessionNote.text=@"Подсказки на паузе. Трансляция экрана продолжается.";
+    titleLine=paused?@"Пауза":@"Жду доску";detail=@"ТРЕНИРОВКА";
+    [self draw];[pip invalidatePlaybackState];
+}
+- (void)removeSession{
+    UIAlertController *sheet=[UIAlertController alertControllerWithTitle:@"Убрать до перезапуска?" message:@"Окно закроется, кнопка запуска исчезнет. Чтобы вернуть её, полностью закрой «Ход» и открой снова. Трансляцию останови отдельно через индикатор iOS." preferredStyle:UIAlertControllerStyleAlert];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Отмена" style:UIAlertActionStyleCancel handler:nil]];
+    [sheet addAction:[UIAlertAction actionWithTitle:@"Убрать" style:UIAlertActionStyleDestructive handler:^(UIAlertAction *action){
+        if(!self->paused)[self pauseSession];
+        self->locked=true;
+        [self->pip stopPictureInPicture];
+        self->toggle.hidden=YES;self->pauseButton.enabled=NO;self->removeButton.enabled=NO;
+        self->sessionNote.text=@"Подсказки выключены до перезапуска. Останови трансляцию через индикатор iOS.";
+        self->titleLine=@"Выключено";[self draw];
+    }]];
+    [self presentViewController:sheet animated:YES completion:nil];
+}
 - (void)changeMode:(UISwitch *)sender{
     [NSUserDefaults.standardUserDefaults setBool:sender.on forKey:@"imperfectMoves"];
     valid=false;generation++;
@@ -144,21 +207,23 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
 }
 - (void)reset{
     practiceSeed=arc4random();tracker=coach::Tracker{};valid=false;seen=false;received=0;generation++;
-    titleLine=@"Жду доску";detail=@"НОВАЯ ПАРТИЯ";
+    if(!paused){titleLine=@"Жду доску";detail=@"НОВАЯ ПАРТИЯ";}
 }
 - (void)show{
+    if(locked)return;
     if(pip.pictureInPictureActive){[pip stopPictureInPicture];return;}
     if(pip.pictureInPicturePossible){notice.text=@"";[pip startPictureInPicture];}
     else notice.text=@"Окно пока недоступно. Проверь настройки «Картинка в картинке» в iOS.";
 }
 - (void)update:(NSTimer *)timer{
-    if(paused)return;
+    if(locked)return;
     Packet msg;bool got=false;
     for(int i=0;i<80&&channel>=0;i++){
         Packet next;
         if(recv(channel,&next,sizeof(next),MSG_DONTWAIT)!=sizeof(next))break;
         if(next.magic==0x424F5431){msg=next;got=true;}
     }
+    if(paused)return;
     double now=NSProcessInfo.processInfo.systemUptime;
     if(got)received=now;
     if((got&&msg.state!=1)||(!got&&received&&now-received>1.8)){
@@ -237,8 +302,8 @@ static UILabel *label(NSString *text,CGFloat size,UIFontWeight weight,UIColor *c
 }
 - (void)pictureInPictureController:(AVPictureInPictureController *)p failedToStartPictureInPictureWithError:(NSError *)err{notice.text=err.localizedDescription;}
 - (void)pictureInPictureControllerDidStartPictureInPicture:(AVPictureInPictureController *)p{[toggle setTitle:@"Закрыть окно" forState:UIControlStateNormal];}
-- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)p{paused=false;[toggle setTitle:@"2. Открыть поверх доски" forState:UIControlStateNormal];}
-- (void)pictureInPictureController:(AVPictureInPictureController *)p setPlaying:(BOOL)playing{paused=!playing;[p invalidatePlaybackState];}
+- (void)pictureInPictureControllerDidStopPictureInPicture:(AVPictureInPictureController *)p{[toggle setTitle:@"Открыть поверх доски" forState:UIControlStateNormal];}
+- (void)pictureInPictureController:(AVPictureInPictureController *)p setPlaying:(BOOL)playing{if(!locked&&paused==bool(playing))[self pauseSession];}
 - (BOOL)pictureInPictureControllerIsPlaybackPaused:(AVPictureInPictureController *)p{return paused;}
 - (CMTimeRange)pictureInPictureControllerTimeRangeForPlayback:(AVPictureInPictureController *)p{return CMTimeRangeMake(kCMTimeZero,kCMTimePositiveInfinity);}
 - (void)pictureInPictureController:(AVPictureInPictureController *)p didTransitionToRenderSize:(CMVideoDimensions)size{}
