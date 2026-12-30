@@ -6,7 +6,7 @@
 
 ## Сборка
 
-В корне репозитория должны находиться каталог Coach и скрытый каталог .github с файлом workflows/hod-ios.yml. При отправке этих файлов в ветку chess-coach или main GitHub Actions запускает Hod iPhone на macOS. Запуск вручную доступен, если файл уже находится в основной ветке. На Mac с Xcode можно выполнить из корня проекта
+В корне репозитория должны находиться каталог Coach и скрытый каталог .github с файлом workflows/hod-ios.yml. При отправке этих файлов в ветку chess-coach или main GitHub Actions запускает Hod iPhone на Ubuntu с Clang 18, LLD и зафиксированной версией SDK из theos/sdks. Запуск вручную доступен, если файл уже находится в основной ветке. На Mac с Xcode можно выполнить из корня проекта
 
 ```sh
 bash Coach/build.sh

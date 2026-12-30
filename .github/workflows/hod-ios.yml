@@ -8,14 +8,28 @@ permissions:
   contents: read
 jobs:
   ios:
-    runs-on: macos-26-intel
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Fetch pinned iOS SDK headers and linker stubs
+        uses: actions/checkout@v4
+        with:
+          repository: theos/sdks
+          ref: 87295f1333980f7d0d6f69a0c6ba57fa11fe5c6d
+          path: apple-sdk
+          sparse-checkout: iPhoneOS16.5.sdk
+          persist-credentials: false
+      - name: Check LLVM tools
+        run: |
+          if ! command -v ld64.lld-18 || ! command -v llvm-objdump-18 || ! command -v clang++-18; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends lld-18 clang-18 llvm-18
+          fi
       - name: Run tests and compile iPhone app and ReplayKit extension
-        run: bash Coach/build.sh
+        run: bash Coach/cross.sh apple-sdk/iPhoneOS16.5.sdk
       - uses: actions/upload-artifact@v4
         with:
           name: Hod-unsigned
