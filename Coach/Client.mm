@@ -25,7 +25,7 @@ using namespace coach;
     [self.view addSubview:web];[self home];
 }
 - (void)home{
-    [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://www.chess.com/play/computer"]]];
+    [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://www.chess.com/play/online"]]];
 }
 - (void)viewDidLayoutSubviews{
     [super viewDidLayoutSubviews];web.frame=self.view.safeAreaLayoutGuide.layoutFrame;
@@ -42,8 +42,8 @@ using namespace coach;
     NSDictionary *d=m.body;
     if([@"hide" isEqual:d[@"op"]])hiddenForSession=YES;
     if(hiddenForSession){[web evaluateJavaScript:@"window.hodHide?.()" completionHandler:nil];return;}
-    if([@"home" isEqual:d[@"op"]]){[self home];return;}
-    if(![web.URL.path hasPrefix:@"/play/computer"]&&![web.URL.path hasPrefix:@"/play/bots"])return;
+    if([@"home" isEqual:d[@"op"]]){[web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://www.chess.com/play/computer"]]];return;}
+    if(![web.URL.path hasPrefix:@"/play/computer"]&&![web.URL.path hasPrefix:@"/play/bots"]&&![web.URL.path hasPrefix:@"/game/live"]&&![web.URL.path hasPrefix:@"/play/online"]&&![web.URL.path hasPrefix:@"/live"])return;
     NSString *s=d[@"board"];
     if(![s isKindOfClass:NSString.class]||s.length!=64)return;
     for(NSString *k in @[@"elo",@"turn",@"id",@"soft"])if(![d[k] isKindOfClass:NSNumber.class])return;
@@ -56,7 +56,7 @@ using namespace coach;
         NSString *status=@"Начни новую партию";
         if(self->tracker.sync(colors)){
             Board b=self->tracker.board;
-            status=@"Ход бота";
+            status=@"Ход соперника";
             if(b.us==side){
                 Move best=practice(b,elo,soft,self->seed);
                 status=best.a<0?@"Партия завершена":@"Твой ход";
