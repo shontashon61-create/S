@@ -63,14 +63,32 @@ using namespace coach;
                 std::vector<std::pair<int,Move>> scores;
                 for(auto move:b.moves()){
                     Board q=b.play(move);
-                    scores.emplace_back(-evaluate(q),move);
+                    int score=32000;
+                    auto replies=q.moves();
+                    if(replies.empty())score=q.check(q.us)?30000:0;
+                    for(auto reply:replies){
+                        Board next=q.play(reply);
+                        int value=evaluate(next);
+                        if(next.check(next.us)&&next.moves().empty())value=-30000;
+                        score=std::min(score,value);
+                    }
+                    scores.emplace_back(score,move);
                 }
                 std::stable_sort(scores.begin(),scores.end(),[&](auto a,auto z){
-                    auto rank=[&](auto p){return p.second.text()==best.text()?100000:p.first;};
+                    auto rank=[&](auto p){return p.first==-30000?-30000:(p.second.text()==best.text()?100000:p.first);};
                     return rank(a)>rank(z);
                 });
                 for(auto p:scores){
-                    [out addObject:@[@(p.second.a),@(p.second.b),@(p.first)]];
+                    Move mv=p.second;
+                    Board after=b.play(mv);
+                    NSString *hint=@"Ход";
+                    if(mv.p)hint=@"Превращение";
+                    else if(std::abs(b.v[mv.a])==King&&std::abs(mv.a-mv.b)==2)hint=@"Рокировка";
+                    else if(b.v[mv.b]||(std::abs(b.v[mv.a])==Pawn&&mv.b==b.ep))hint=@"Взятие";
+                    if(after.check(after.us))hint=@"Шах";
+                    if(p.first==30000)hint=@"Мат";
+                    if(p.first==-30000)hint=@"Опасность мата";
+                    [out addObject:@[@(mv.a),@(mv.b),@(p.first),hint]];
                     if(out.count==3)break;
                 }
             }
