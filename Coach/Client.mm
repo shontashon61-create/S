@@ -6,6 +6,11 @@ using namespace coach;
 @end
 @implementation Client {
     WKWebView *web;
+    UIView *bar;
+    UIStackView *landing,*actions;
+    UILabel *brand;
+    UIButton *back,*menu,*resume;
+    BOOL inGame;
     Tracker tracker;
     uint32_t seed;
     BOOL hiddenForSession;
@@ -18,17 +23,90 @@ using namespace coach;
     WKWebViewConfiguration *config=[WKWebViewConfiguration new];
     [config.userContentController addScriptMessageHandler:self name:@"hod"];
     NSString *script=[NSString stringWithContentsOfFile:[NSBundle.mainBundle pathForResource:@"panel" ofType:@"js"] encoding:NSUTF8StringEncoding error:nullptr];
+    if([script containsString:@"function arrange(board)"]){
+        NSString *bridge=@"let lastUI='';window.hodControl=i=>{if(i<0)leave();else $('south').querySelectorAll('button')[i]?.click()};"
+        @"$('north').querySelector('nav').style.visibility='hidden';$('south').querySelector('footer').style.visibility='hidden';"
+        @"function syncUI(){let state=scene.hidden?'site':shade.hidden?'game':'sheet';if(lastUI!==state){lastUI=state;send({op:'layout',state})}}"
+        @"new MutationObserver(syncUI).observe(scene,{attributes:true,attributeFilter:['hidden']});new MutationObserver(syncUI).observe(shade,{attributes:true,attributeFilter:['hidden']});function arrange(board){";
+        script=[script stringByReplacingOccurrencesOfString:@"function arrange(board){" withString:bridge];
+    }
     [config.userContentController addUserScript:[[WKUserScript alloc]initWithSource:script injectionTime:WKUserScriptInjectionTimeAtDocumentEnd forMainFrameOnly:YES]];
     web=[[WKWebView alloc]initWithFrame:CGRectZero configuration:config];
     web.navigationDelegate=self;web.allowsBackForwardNavigationGestures=YES;
     web.scrollView.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
-    [self.view addSubview:web];[self home];
+    [self.view addSubview:web];[self setupUI];
 }
-- (void)home{
-    [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://www.chess.com/play/online"]]];
+- (UIStatusBarStyle)preferredStatusBarStyle{return UIStatusBarStyleLightContent;}
+- (UIButton *)button:(NSString *)title icon:(NSString *)symbol tag:(NSInteger)t{
+    UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
+    UIButtonConfiguration *c=[UIButtonConfiguration plainButtonConfiguration];
+    c.title=title;c.image=[UIImage systemImageNamed:symbol];c.imagePadding=7;
+    c.baseForegroundColor=[UIColor colorWithRed:.81 green:.88 blue:.83 alpha:1];
+    if(t>=10){c.imagePlacement=NSDirectionalRectEdgeTop;c.contentInsets=NSDirectionalEdgeInsetsMake(2,0,2,0);
+        c.attributedTitle=[[NSAttributedString alloc]initWithString:title attributes:@{NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]}];}
+    b.configuration=c;b.tag=t;
+    [b addTarget:self action:@selector(tapped:) forControlEvents:UIControlEventTouchUpInside];return b;
 }
+- (void)setupUI{
+    self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
+    self.view.backgroundColor=[UIColor colorWithRed:.075 green:.16 blue:.13 alpha:1];
+    web.hidden=YES;
+    bar=[UIView new];[self.view addSubview:bar];
+    back=[self button:@"" icon:@"chevron.left" tag:4];back.accessibilityLabel=@"Назад";[bar addSubview:back];
+    brand=[UILabel new];brand.text=@"♟  Hod";brand.font=[UIFont boldSystemFontOfSize:21];brand.textAlignment=NSTextAlignmentCenter;[bar addSubview:brand];
+    menu=[self button:@"" icon:@"house" tag:5];menu.accessibilityLabel=@"Главная";[bar addSubview:menu];
+    actions=[UIStackView new];actions.distribution=UIStackViewDistributionFillEqually;
+    NSArray *names=@[@"Настройки",@"Сдаться",@"Подсказка",@"Отменить"];
+    NSArray *icons=@[@"slider.horizontal.3",@"flag.fill",@"lightbulb.fill",@"arrow.uturn.backward"];
+    for(int i=0;i<4;i++)[actions addArrangedSubview:[self button:names[i] icon:icons[i] tag:i+10]];
+    [self.view addSubview:actions];
+    landing=[UIStackView new];landing.axis=UILayoutConstraintAxisVertical;landing.spacing=14;
+    UILabel *title=[UILabel new];title.text=@"♞  Hod";title.font=[UIFont boldSystemFontOfSize:42];title.textAlignment=NSTextAlignmentCenter;
+    [landing addArrangedSubview:title];[landing setCustomSpacing:36 afterView:title];
+    NSArray *items=@[@"Продолжить",@"Играть онлайн",@"Играть с ботами",@"Задачи"];
+    NSArray *marks=@[@"play.fill",@"person.2.fill",@"cpu",@"puzzlepiece.fill"];
+    for(int i=0;i<4;i++){
+        UIButton *b=[self button:items[i] icon:marks[i] tag:i];
+        b.backgroundColor=i==1?[UIColor colorWithRed:.31 green:.52 blue:.17 alpha:1]:[UIColor colorWithWhite:1 alpha:.09];
+        b.layer.cornerRadius=17;b.layer.cornerCurve=kCACornerCurveContinuous;
+        [b.heightAnchor constraintEqualToConstant:62].active=YES;[landing addArrangedSubview:b];
+        if(!i){resume=b;b.hidden=YES;}
+    }
+    [self.view addSubview:landing];bar.hidden=actions.hidden=YES;
+}
+- (void)tapped:(UIButton *)b{
+    [[[UISelectionFeedbackGenerator alloc]init] selectionChanged];
+    NSInteger t=b.tag;
+    if(t==5||(t==4&&!inGame&&!web.canGoBack)){
+        resume.hidden=NO;landing.hidden=NO;web.hidden=bar.hidden=actions.hidden=YES;
+    }else if(t==4){
+        if(inGame)[web evaluateJavaScript:@"window.hodControl?.(-1)" completionHandler:nil];
+        else [web goBack];
+    }else if(t>=10){
+        [web evaluateJavaScript:[NSString stringWithFormat:@"window.hodControl?.(%ld)",(long)t-10] completionHandler:nil];
+    }else{
+        landing.hidden=YES;bar.hidden=web.hidden=NO;
+        if(t){inGame=NO;NSString *url=@[@"",@"https://www.chess.com/play/online",@"https://www.chess.com/play/computer",@"https://www.chess.com/puzzles"][t];
+            [web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];}
+        actions.hidden=!inGame;
+    }
+    [self.view setNeedsLayout];
+}
+- (void)home{[web reload];}
 - (void)viewDidLayoutSubviews{
-    [super viewDidLayoutSubviews];web.frame=self.view.safeAreaLayoutGuide.layoutFrame;
+    [super viewDidLayoutSubviews];
+    CGRect f=self.view.safeAreaLayoutGuide.layoutFrame;
+    CGFloat x=f.origin.x,y=f.origin.y,w=f.size.width,h=f.size.height;
+    CGFloat mw=MIN(420,w-40);
+    CGSize fit=[landing systemLayoutSizeFittingSize:UILayoutFittingCompressedSize];
+    landing.frame=CGRectMake(x+(w-mw)/2,y+(h-fit.height)/2,mw,fit.height);
+    bar.frame=CGRectMake(x,y,w,48);back.frame=CGRectMake(4,0,48,48);menu.frame=CGRectMake(w-52,0,48,48);
+    brand.frame=CGRectMake(54,0,w-108,48);
+    web.frame=inGame?f:CGRectMake(x,y+48,w,h-48);
+    actions.frame=CGRectMake(x,y+h-68,w,64);
+}
+- (void)webView:(WKWebView *)v didStartProvisionalNavigation:(WKNavigation *)nav{
+    inGame=NO;bar.hidden=web.hidden;actions.hidden=YES;[self.view setNeedsLayout];
 }
 - (void)webView:(WKWebView *)v didFailProvisionalNavigation:(WKNavigation *)n withError:(NSError *)e{
     if(e.code==NSURLErrorCancelled)return;
@@ -40,7 +118,13 @@ using namespace coach;
 - (void)userContentController:(WKUserContentController *)c didReceiveScriptMessage:(WKScriptMessage *)m{
     if(!m.frameInfo.isMainFrame||![web.URL.host isEqualToString:@"www.chess.com"]||![m.body isKindOfClass:NSDictionary.class])return;
     NSDictionary *d=m.body;
-    if([@"hide" isEqual:d[@"op"]])hiddenForSession=YES;
+    if([@"hide" isEqual:d[@"op"]]){hiddenForSession=YES;inGame=NO;actions.hidden=YES;bar.hidden=web.hidden;[self.view setNeedsLayout];}
+    if(!hiddenForSession&&[@"layout" isEqual:d[@"op"]]){
+        inGame=[@"game" isEqual:d[@"state"]]||[@"sheet" isEqual:d[@"state"]];
+        actions.hidden=web.hidden||![@"game" isEqual:d[@"state"]];
+        bar.hidden=web.hidden||[@"sheet" isEqual:d[@"state"]];
+        [self.view setNeedsLayout];return;
+    }
     if(hiddenForSession){[web evaluateJavaScript:@"window.hodHide?.()" completionHandler:nil];return;}
     if([@"home" isEqual:d[@"op"]]){[web loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:@"https://www.chess.com/play/computer"]]];return;}
     if(![web.URL.path hasPrefix:@"/play/computer"]&&![web.URL.path hasPrefix:@"/play/bots"]&&![web.URL.path hasPrefix:@"/game/live"]&&![web.URL.path hasPrefix:@"/play/online"]&&![web.URL.path hasPrefix:@"/live"])return;
