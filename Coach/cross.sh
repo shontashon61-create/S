@@ -21,11 +21,11 @@ link=(ld64.lld-18 -arch arm64 -platform_version ios 16.0 16.5 -syslibroot "$sdk"
 "${link[@]}" -application_extension -e _NSExtensionMain "$work/Capture.o" -o "$ext/Capture"
 "${link[@]}" "$work/Hod.o" -o "$app/Hod"
 for binary in "$app/Hod" "$ext/Capture"; do
-    file "$binary" | grep 'Mach-O 64-bit executable arm64'
     llvm-objdump-18 --macho --dylibs-used "$binary"
 done
 output="$PWD/Hod-unsigned.ipa"
 rm -f "$output"
 (cd "$work"; zip -qr "$output" Payload)
 unzip -t "$output"
+python3 verify_ipa.py "$output"
 sha256sum "$output"

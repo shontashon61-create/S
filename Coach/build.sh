@@ -18,11 +18,11 @@ compile=(xcrun --sdk iphoneos clang++ -isysroot "$sdk" -target arm64-apple-ios16
 "${compile[@]}" -fapplication-extension -e _NSExtensionMain Capture.mm -o "$ext/Capture"
 "${compile[@]}" Main.mm -o "$app/Hod"
 for binary in "$app/Hod" "$ext/Capture"; do
-    xcrun lipo -verify_arch arm64 "$binary"
     xcrun otool -L "$binary"
 done
 output="$PWD/Hod-unsigned.ipa"
 rm -f "$output"
 (cd "$work"; zip -qr "$output" Payload)
 unzip -t "$output"
+python3 verify_ipa.py "$output"
 shasum -a 256 "$output"
