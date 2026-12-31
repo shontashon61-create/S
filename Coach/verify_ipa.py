@@ -14,7 +14,8 @@ with zipfile.ZipFile(sys.argv[1]) as ipa:
     require(not any('_CodeSignature/' in n or n.endswith('embedded.mobileprovision')
                     for n in names), "Unexpected signing files")
     root = 'Payload/Hod.app/'
-    for folder, executable in [(root, 'Hod'), (root+'PlugIns/Capture.appex/', 'Capture')]:
+    require(root+"panel.js" in names, "Missing panel")
+    for folder, executable in [(root, 'Hod')]:
         info = plistlib.loads(ipa.read(folder+'Info.plist'))
         require(info['CFBundleExecutable'] == executable, 'Wrong CFBundleExecutable')
         data = ipa.read(folder+executable)
@@ -28,3 +29,4 @@ with zipfile.ZipFile(sys.argv[1]) as ipa:
             offset += length
         require(offset == 32+size, 'Incorrect command size')
         print(folder+executable, 'arm64 unsigned OK')
+
